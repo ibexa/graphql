@@ -52,10 +52,12 @@ final class TreeRootLocationResolver implements TreeRootLocationResolverInterfac
 
     public function resolveRootLocation(): Location
     {
-        if ($this->rootLocation === null) {
-            $treeRootLocationId = $this->configResolver->getParameter('content.tree_root.location_id');
-            $this->rootLocation = $this->locationService->loadLocation($treeRootLocationId);
+        if ($this->rootLocation !== null) {
+            return $this->rootLocation;
         }
+
+        $treeRootLocationId = $this->configResolver->getParameter('content.tree_root.location_id');
+        $this->rootLocation = $this->locationService->loadLocation($treeRootLocationId);
 
         return $this->rootLocation;
     }
@@ -65,24 +67,26 @@ final class TreeRootLocationResolver implements TreeRootLocationResolverInterfac
      */
     public function resolveExcludedLocations(): array
     {
-        if ($this->excludedLocations === null) {
-            $this->excludedLocations = [];
-            foreach ($this->configResolver->getParameter('content.tree_root.excluded_uri_prefixes') as $uriPrefix) {
-                try {
-                    $urlAlias = $this->urlAliasService->lookup($uriPrefix);
-                    if ($urlAlias->type === URLAlias::LOCATION) {
-                        $this->excludedLocations[] = $this->locationService->loadLocation($urlAlias->destination);
-                    }
-                } catch (NotFoundException|InvalidArgumentException $e) {
-                    $this->logger->warning(
-                        sprintf(
-                            'Invalid content.tree_root.excluded_uri_prefixes entry "%s": %s',
-                            $uriPrefix,
-                            $e->getMessage()
-                        ),
-                        ['exception' => $e]
-                    );
+        if ($this->excludedLocations !== null) {
+            return $this->excludedLocations;
+        }
+
+        $this->excludedLocations = [];
+        foreach ($this->configResolver->getParameter('content.tree_root.excluded_uri_prefixes') as $uriPrefix) {
+            try {
+                $urlAlias = $this->urlAliasService->lookup($uriPrefix);
+                if ($urlAlias->type === URLAlias::LOCATION) {
+                    $this->excludedLocations[] = $this->locationService->loadLocation($urlAlias->destination);
                 }
+            } catch (NotFoundException|InvalidArgumentException $e) {
+                $this->logger->warning(
+                    sprintf(
+                        'Invalid content.tree_root.excluded_uri_prefixes entry "%s": %s',
+                        $uriPrefix,
+                        $e->getMessage()
+                    ),
+                    ['exception' => $e]
+                );
             }
         }
 
