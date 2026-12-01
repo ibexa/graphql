@@ -4,6 +4,9 @@
     <testsuite name="lib">
       <directory>tests/lib</directory>
     </testsuite>
+    <testsuite name="bundle">
+      <directory>tests/bundle</directory>
+    </testsuite>
   </testsuites>
   <source baseline="phpunit.baseline.xml" ignoreIndirectDeprecations="false" ignoreSuppressionOfDeprecations="true">
     <include>
