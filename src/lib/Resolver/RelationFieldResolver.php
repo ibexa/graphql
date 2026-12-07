@@ -8,7 +8,6 @@
 namespace Ibexa\GraphQL\Resolver;
 
 use GraphQL\Error\UserError;
-use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query;
 use Ibexa\Core\FieldType;
 use Ibexa\GraphQL\DataLoader\ContentLoader;
@@ -57,33 +56,15 @@ final class RelationFieldResolver implements QueryInterface
 
         if ($multiple) {
             if (!$this->enablePagination || $args === null) {
-                $contentItems = $this->contentLoader->find($query);
-
-                return array_map(
-                    function (int $contentId) use ($contentItems): Item {
-                        return $this->itemFactory->fromContent(
-                            $contentItems[array_search($contentId, array_column($contentItems, 'id'), true)]
-                        );
-                    },
-                    $destinationContentIds
-                );
+                return $this->loadOrderedItems($destinationContentIds);
             }
 
             $paginator = new Paginator(function (
                 $offset,
                 $limit
-            ) use ($query): array {
-                $query->offset = $offset;
-                $query->limit = $limit ?? self::DEFAULT_LIMIT;
-                $contentItems = $this->contentLoader->find($query);
-
-                return array_map(
-                    function (Content $content): Item {
-                        return $this->itemFactory->fromContent(
-                            $content
-                        );
-                    },
-                    $contentItems
+            ) use ($destinationContentIds): array {
+                return $this->loadOrderedItems(
+                    array_slice($destinationContentIds, (int)$offset, $limit ?? self::DEFAULT_LIMIT)
                 );
             });
 
@@ -102,6 +83,40 @@ final class RelationFieldResolver implements QueryInterface
         $contentItems = $this->contentLoader->find($query);
 
         return $contentItems[0] ? $this->itemFactory->fromContent($contentItems[0]) : null;
+    }
+
+    /**
+     * Loads content items with the given ids, preserving the order of the ids.
+     * Ids that could not be loaded (e.g. due to missing permissions) are skipped.
+     *
+     * @param int[] $contentIds
+     *
+     * @return Item[]
+     */
+    private function loadOrderedItems(array $contentIds): array
+    {
+        if (empty($contentIds)) {
+            return [];
+        }
+
+        $query = new Query([
+            'filter' => new Query\Criterion\ContentId($contentIds),
+            'limit' => count($contentIds),
+        ]);
+
+        $contentById = [];
+        foreach ($this->contentLoader->find($query) as $content) {
+            $contentById[$content->id] = $content;
+        }
+
+        $items = [];
+        foreach ($contentIds as $contentId) {
+            if (isset($contentById[$contentId])) {
+                $items[] = $this->itemFactory->fromContent($contentById[$contentId]);
+            }
+        }
+
+        return $items;
     }
 
     /**
