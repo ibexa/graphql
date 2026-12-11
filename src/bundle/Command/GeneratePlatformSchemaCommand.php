@@ -20,7 +20,7 @@ use Symfony\Component\Yaml\Yaml;
 
 #[AsCommand(
     name: 'ibexa:graphql:generate-schema',
-    description: 'Generates the GraphQL schema for the Ibexa DXP instance',
+    description: 'Generates the GraphQL schema for the Cohesivo instance',
 )]
 class GeneratePlatformSchemaCommand extends Command
 {
@@ -50,7 +50,7 @@ class GeneratePlatformSchemaCommand extends Command
                 'user',
                 'u',
                 InputOption::VALUE_REQUIRED,
-                'Ibexa DXP username',
+                'Cohesivo username',
                 'admin'
             );
     }
