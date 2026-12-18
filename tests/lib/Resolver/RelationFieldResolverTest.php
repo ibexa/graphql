@@ -10,6 +10,7 @@ namespace Ibexa\Tests\GraphQL\Resolver;
 
 use Ibexa\Contracts\Core\Repository\Values\Content\ContentInfo;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query;
+use Ibexa\Core\FieldType\Relation\Value as RelationValue;
 use Ibexa\Core\FieldType\RelationList\Value as RelationListValue;
 use Ibexa\Core\Repository\Values\Content\Content;
 use Ibexa\Core\Repository\Values\Content\VersionInfo;
@@ -100,6 +101,60 @@ final class RelationFieldResolverTest extends TestCase
     }
 
     /**
+     * @dataProvider providePagesWithUnreadableContent
+     *
+     * @param array<string, mixed> $args
+     * @param int[] $expectedContentIds
+     */
+    public function testPaginatedRelationListSkipsContentThatCannotBeLoaded(
+        array $args,
+        array $expectedContentIds,
+        bool $expectedHasNextPage
+    ): void {
+        $resolver = $this->createResolver(true, [30, 50, 20, 40]);
+
+        $connection = $resolver->resolveRelationFieldValue(
+            $this->createRelationListField(self::RELATION_ORDER),
+            true,
+            new Argument($args)
+        );
+
+        self::assertInstanceOf(PageAwareConnection::class, $connection);
+        self::assertSame(4, $connection->totalCount);
+        self::assertSame($expectedHasNextPage, $connection->pageInfo->getHasNextPage());
+        self::assertSame(
+            $expectedContentIds,
+            array_map(
+                static fn (Edge $edge): int => $edge->getNode()->getContent()->id,
+                $connection->edges
+            )
+        );
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, int[], bool}>
+     */
+    public static function providePagesWithUnreadableContent(): iterable
+    {
+        $connectionBuilder = new ConnectionBuilder();
+
+        yield 'first page' => [['first' => 2], [30, 50], true];
+        yield 'second page' => [['first' => 2, 'after' => $connectionBuilder->offsetToCursor(1)], [20, 40], false];
+        yield 'last page' => [['last' => 2], [20, 40], false];
+    }
+
+    public function testRelationReturnsNullWhenContentCannotBeLoaded(): void
+    {
+        $resolver = $this->createResolver(false, []);
+
+        self::assertNull(
+            $resolver->resolveRelationFieldValue(
+                new Field(['value' => new RelationValue(10)])
+            )
+        );
+    }
+
+    /**
      * Content loader returning the loadable content in an order different from the field order,
      * the way a search engine does.
      *
@@ -162,7 +217,7 @@ final class RelationFieldResolverTest extends TestCase
     private function getContentIds(array $items): array
     {
         return array_map(
-            static fn (Item $item): int => $item->getContent()->id,
+            static fn (Item $item): int => $item->getContent()->getId(),
             $items
         );
     }

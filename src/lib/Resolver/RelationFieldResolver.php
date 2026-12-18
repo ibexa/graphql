@@ -50,48 +50,50 @@ final class RelationFieldResolver implements QueryInterface
             return $multiple ? [] : null;
         }
 
-        $query = new Query(
-            ['filter' => new Query\Criterion\ContentId($destinationContentIds)]
-        );
-
         if ($multiple) {
             if (!$this->enablePagination || $args === null) {
                 return $this->loadOrderedItems($destinationContentIds);
             }
 
-            $paginator = new Paginator(function (
+            $items = null;
+            $loadItems = function () use (&$items, $destinationContentIds): array {
+                return $items ??= $this->loadOrderedItems($destinationContentIds);
+            };
+
+            $paginator = new Paginator(static function (
                 $offset,
                 $limit
-            ) use ($destinationContentIds): array {
-                return $this->loadOrderedItems(
-                    array_slice($destinationContentIds, (int)$offset, $limit ?? self::DEFAULT_LIMIT)
-                );
+            ) use ($loadItems): array {
+                return array_slice($loadItems(), (int)$offset, $limit ?? self::DEFAULT_LIMIT);
             });
 
             return PageAwareConnection::fromConnection(
                 $paginator->auto(
                     $args,
-                    function () use ($query): int {
-                        return $this->contentLoader->count($query);
+                    static function () use ($loadItems): int {
+                        return count($loadItems());
                     }
                 ),
                 $args
             );
         }
 
-        $query->limit = 1;
-        $contentItems = $this->contentLoader->find($query);
+        $query = new Query([
+            'filter' => new Query\Criterion\ContentId($destinationContentIds),
+            'limit' => 1,
+        ]);
+        $content = $this->contentLoader->find($query)[0] ?? null;
 
-        return $contentItems[0] ? $this->itemFactory->fromContent($contentItems[0]) : null;
+        return $content !== null ? $this->itemFactory->fromContent($content) : null;
     }
 
     /**
      * Loads content items with the given ids, preserving the order of the ids.
      * Ids that could not be loaded (e.g. due to missing permissions) are skipped.
      *
-     * @param int[] $contentIds
+     * @param list<int>  $contentIds
      *
-     * @return Item[]
+     * @return list<Item>
      */
     private function loadOrderedItems(array $contentIds): array
     {
@@ -106,7 +108,7 @@ final class RelationFieldResolver implements QueryInterface
 
         $contentById = [];
         foreach ($this->contentLoader->find($query) as $content) {
-            $contentById[$content->id] = $content;
+            $contentById[$content->getId()] = $content;
         }
 
         $items = [];
