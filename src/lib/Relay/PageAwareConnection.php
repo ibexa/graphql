@@ -39,8 +39,8 @@ final class PageAwareConnection
         Connection $connection,
         Argument $args
     ): PageAwareConnection {
-        $return = new self($connection->edges, $connection->pageInfo);
-        $return->totalCount = $connection->totalCount;
+        $return = new self($connection->getEdges(), $connection->getPageInfo());
+        $return->totalCount = $connection->getTotalCount();
 
         $return->pages = [];
 
