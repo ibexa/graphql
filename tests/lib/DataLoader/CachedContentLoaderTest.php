@@ -69,6 +69,7 @@ final class CachedContentLoaderTest extends TestCase
         $this->loader->reset();
 
         $this->expectException(ArgumentsException::class);
+        $this->expectExceptionMessage('Could not find content');
         $this->loader->findSingle(new ContentId(self::CONTENT_ID));
     }
 
