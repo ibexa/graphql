@@ -8,7 +8,6 @@
 namespace Ibexa\GraphQL\Resolver;
 
 use GraphQL\Error\UserError;
-use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query;
 use Ibexa\Core\FieldType;
 use Ibexa\GraphQL\DataLoader\ContentLoader;
@@ -51,57 +50,75 @@ final class RelationFieldResolver implements QueryInterface
             return $multiple ? [] : null;
         }
 
-        $query = new Query(
-            ['filter' => new Query\Criterion\ContentId($destinationContentIds)]
-        );
-
         if ($multiple) {
             if (!$this->enablePagination || $args === null) {
-                $contentItems = $this->contentLoader->find($query);
-
-                return array_map(
-                    function (int $contentId) use ($contentItems): Item {
-                        return $this->itemFactory->fromContent(
-                            $contentItems[array_search($contentId, array_column($contentItems, 'id'), true)]
-                        );
-                    },
-                    $destinationContentIds
-                );
+                return $this->loadOrderedItems($destinationContentIds);
             }
 
-            $paginator = new Paginator(function (
+            $items = null;
+            $loadItems = function () use (&$items, $destinationContentIds): array {
+                return $items ??= $this->loadOrderedItems($destinationContentIds);
+            };
+
+            $paginator = new Paginator(static function (
                 $offset,
                 $limit
-            ) use ($query): array {
-                $query->offset = $offset;
-                $query->limit = $limit ?? self::DEFAULT_LIMIT;
-                $contentItems = $this->contentLoader->find($query);
-
-                return array_map(
-                    function (Content $content): Item {
-                        return $this->itemFactory->fromContent(
-                            $content
-                        );
-                    },
-                    $contentItems
-                );
+            ) use ($loadItems): array {
+                return array_slice($loadItems(), (int)$offset, $limit ?? self::DEFAULT_LIMIT);
             });
 
             return PageAwareConnection::fromConnection(
                 $paginator->auto(
                     $args,
-                    function () use ($query): int {
-                        return $this->contentLoader->count($query);
+                    static function () use ($loadItems): int {
+                        return count($loadItems());
                     }
                 ),
                 $args
             );
         }
 
-        $query->limit = 1;
-        $contentItems = $this->contentLoader->find($query);
+        $query = new Query([
+            'filter' => new Query\Criterion\ContentId($destinationContentIds),
+            'limit' => 1,
+        ]);
+        $content = $this->contentLoader->find($query)[0] ?? null;
 
-        return $contentItems[0] ? $this->itemFactory->fromContent($contentItems[0]) : null;
+        return $content !== null ? $this->itemFactory->fromContent($content) : null;
+    }
+
+    /**
+     * Loads content items with the given ids, preserving the order of the ids.
+     * Ids that could not be loaded (e.g. due to missing permissions) are skipped.
+     *
+     * @param list<int>  $contentIds
+     *
+     * @return list<Item>
+     */
+    private function loadOrderedItems(array $contentIds): array
+    {
+        if (empty($contentIds)) {
+            return [];
+        }
+
+        $query = new Query([
+            'filter' => new Query\Criterion\ContentId($contentIds),
+            'limit' => count($contentIds),
+        ]);
+
+        $contentById = [];
+        foreach ($this->contentLoader->find($query) as $content) {
+            $contentById[$content->getId()] = $content;
+        }
+
+        $items = [];
+        foreach ($contentIds as $contentId) {
+            if (isset($contentById[$contentId])) {
+                $items[] = $this->itemFactory->fromContent($contentById[$contentId]);
+            }
+        }
+
+        return $items;
     }
 
     /**
