@@ -8,11 +8,12 @@
 namespace Ibexa\GraphQL\DataLoader;
 
 use Ibexa\Contracts\Core\Repository\Values\ContentType\ContentType;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @internal
  */
-class CachedContentTypeLoader implements ContentTypeLoader
+class CachedContentTypeLoader implements ContentTypeLoader, ResetInterface
 {
     /**
      * @var ContentTypeLoader
@@ -42,11 +43,16 @@ class CachedContentTypeLoader implements ContentTypeLoader
     {
         $contentType = $this->innerLoader->loadByIdentifier($identifier);
 
-        if (!isset($this->innerLoader[$contentType->id])) {
-            $this->innerLoader[$contentType->id] = $contentType;
+        if (!isset($this->loadedItems[$contentType->id])) {
+            $this->loadedItems[$contentType->id] = $contentType;
         }
 
         return $contentType;
+    }
+
+    public function reset(): void
+    {
+        $this->loadedItems = [];
     }
 }
 
