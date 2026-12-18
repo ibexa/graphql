@@ -10,11 +10,12 @@ namespace Ibexa\GraphQL\DataLoader;
 use Ibexa\Contracts\Core\Repository\Values\Content\Content;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query;
 use Ibexa\Contracts\Core\Repository\Values\Content\Query\Criterion;
+use Symfony\Contracts\Service\ResetInterface;
 
 /**
  * @internal
  */
-class CachedContentLoader implements ContentLoader
+class CachedContentLoader implements ContentLoader, ResetInterface
 {
     /**
      * @var ContentLoader
@@ -60,6 +61,11 @@ class CachedContentLoader implements ContentLoader
     public function count(Query $query)
     {
         return $this->innerLoader->count($query);
+    }
+
+    public function reset(): void
+    {
+        $this->loadedItems = [];
     }
 }
 
